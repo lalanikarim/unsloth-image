@@ -89,7 +89,11 @@ for (const block of result.output) if (block.type === "image") image(block);
 
 ## Backups
 
-Earlier iterations lived under `~/Projects/unsloth-image-backup/` (flat extension + `image.py`/`catalog.py` + the unsloth skill). The unsloth chat-model skill remains in the pi skills directory; its `catalog.py`/`image.py` were superseded by this extension.
+Earlier iterations (flat extension + standalone scripts) are preserved in a local backup directory. The unsloth chat-model skill remains in the pi skills directory; its `catalog.py`/`image.py` were superseded by this extension.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
 
 ## Layout
 
