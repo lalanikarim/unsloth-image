@@ -1,0 +1,32 @@
+{
+  "name": "unsloth-image",
+  "version": "0.1.0",
+  "description": "pi extension for local Unsloth Studio image generation: a pi-image provider for codemode, an unsloth_image tool with load-switch support, an unsloth_catalog tool, and an embedded skill.",
+  "keywords": [
+    "pi",
+    "pi-package",
+    "unsloth",
+    "image-generation",
+    "codemode"
+  ],
+  "author": {
+    "name": "Karim Lalani",
+    "email": "jimmy00784@gmail.com"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lalanikarim/unsloth-image.git"
+  },
+  "homepage": "https://github.com/lalanikarim/unsloth-image",
+  "bugs": "https://github.com/lalanikarim/unsloth-image/issues",
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}
