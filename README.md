@@ -20,7 +20,7 @@ No env vars, no hardcoded host. The extension uses pi's own config as the single
 
 If either is missing, the extension registers nothing and reports the problem on session start and in every tool response.
 
-To use a different host, either pi's default provider, or override per call: `unsloth_catalog` accepts a `provider` param that resolves that provider's entry on the fly.
+To use a different host, change `defaultProvider` in pi's settings or pass `provider` to `unsloth_catalog` (hosts are resolved per call from the given provider's models.json entry).
 
 ## Switching the loaded image model
 
