@@ -34,7 +34,7 @@ The studio serves exactly one image model at a time. The guard in `unsloth_image
 | nothing loaded + requested != loaded | load quietly (nothing to protect) → generate |
 | `noSwitch: true` | generate against whatever is loaded, no switch |
 
-The `confirmSwitch` flag is the explicit, auditable pattern — the same shape the earlier skill used via `--yes`.
+The `confirmSwitch` flag is an explicit, auditable gate.
 
 ## Sampling presets (per loaded family, not per registered id)
 
@@ -86,10 +86,6 @@ for (const block of result.output) if (block.type === "image") image(block);
 | No downloaded variant | refuses with `no downloaded variant of '<id>' found` |
 | Wrong model loaded (no confirm) | refuses with `confirmSwitch: true` hint |
 | Studio 503 (nothing loaded) when provider called directly | surfaced as `stopReason: "error"` with the HTTP detail |
-
-## Backups
-
-Earlier iterations (flat extension + standalone scripts) are preserved in a local backup directory. The unsloth chat-model skill remains in the pi skills directory; its `catalog.py`/`image.py` were superseded by this extension.
 
 ## License
 
