@@ -2,7 +2,7 @@
 
 A self-contained [pi](https://pi.dev) extension that packages local Unsloth Studio image generation: a pi-image provider for codemode, a native `unsloth_image` tool with load-switch support, a `unsloth_catalog` tool, and an embedded skill.
 
-Everything lives in this directory — no Python scripts, no separate skill, no copied logic. Launch pi with this directory in `~/.pi/agent/extensions/` (the auto-discovery path) and you get it all in one go.
+Everything lives in this directory — no Python scripts, no separate skill, no copied logic. Install it with `pi install git:github.com/lalanikarim/unsloth-image` (or drop the directory into `~/.pi/agent/extensions/`) and you get it all in one go.
 
 ## Features
 
@@ -139,7 +139,9 @@ MIT — see [LICENSE](LICENSE).
 ```
 unsloth-image/
 ├── index.ts          — everything: provider, tools, config, fallbacks
+├── package.json      — pi manifest (extensions) + package metadata
 ├── skill/
 │   └── SKILL.md      — usage guidance contributed via resources_discover
+├── LICENSE           — MIT
 └── README.md         — this file
 ```
