@@ -17,7 +17,7 @@ Parameters:
 - **aspect** (optional) — 1:1, 16:9, 9:16, 4:3, 3:4, 3:2, 2:3
 - **width**/**height** (optional) — explicit pixel size (multiple of 16, 256..2048), overrides aspect
 - **steps**/**guidance**/**seed** (optional) — sampling settings; defaults come from the loaded model's family
-- **saveTo** (optional) — absolute path to write the PNG to
+- **saveTo** (optional) — absolute path to write the PNG to. **Always pass it** (see "Saving images" below): when the user gives no path, save under the system temp folder instead of leaving the image inline-only.
 - **noSwitch** (optional) — generate against the loaded model without any switch
 - **confirmSwitch** (optional) — REQUIRED to switch the loaded image model
 
@@ -28,6 +28,16 @@ Do not pick steps/guidance manually unless the user asks: the family preset is r
 ### unsloth_catalog
 
 Returns the full live catalog (loaded chat/image/video, on-disk variants, advertised models, supported families) as markdown, or JSON with `format: "json"`. Use it instead of guessing what models are available.
+
+## Saving images
+
+Generated images must always land on disk — inline image content alone has no file handle that a later turn can reference.
+
+- If the user gives an explicit path (e.g. `~/Pictures/Unsloth-Images/x.png`), use it as `saveTo`. Expand `~` to the absolute path first.
+- If the user gives no path, save under the system temp folder:
+  1. Create the directory: `mkdir -p "${TMPDIR:-/tmp}/unsloth-images"`
+  2. Pass `saveTo` with an absolute path inside it, e.g. `"${TMPDIR:-/tmp}/unsloth-images/unsloth-image-20261129-084500.png"` (stamp with current time).
+- The tool writes the PNG and reports it in the text result (`saved: <path>`) and in `details.saveTo`. Read that back and tell the user the path.
 
 ## Rules
 
