@@ -13,14 +13,57 @@ Everything lives in this directory — no Python scripts, no separate skill, no 
 
 ## Configuration
 
-No env vars, no hardcoded host. The extension uses pi's own config as the single source of truth:
+No env vars (beyond the `$VAR` style apiKey indirection below), no hardcoded host. pi's own config is the single source of truth.
 
-- `~/.pi/agent/settings.json` — `defaultProvider` (the Unsloth Studio provider)
-- `~/.pi/agent/models.json` — the `defaultProvider` entry with `baseUrl` and `apiKey` (Unsloth Studio host)
+### 1. Point pi at an Unsloth Studio provider in `models.json`
 
-If either is missing, the extension registers nothing and reports the problem on session start and in every tool response.
+`~/.pi/agent/models.json` — add a provider entry (the name is yours to choose, e.g. `unsloth-studio`):
 
-To use a different host, change `defaultProvider` in pi's settings or pass `provider` to `unsloth_catalog` (hosts are resolved per call from the given provider's models.json entry).
+```json
+{
+  "providers": {
+    "unsloth-studio": {
+      "baseUrl": "http://your-studio-host:8888/v1",
+      "apiKey": "${UNSLOTH_API_KEY}"
+    }
+  }
+}
+```
+
+- `baseUrl` — the host of the Unsloth Studio instance (usually `http://<host>:8888/v1`). The `/v1` suffix and trailing slashes are optional — the extension normalizes them away.
+- `apiKey` — the instance's API key, either as a literal string or as `${VAR}` / `$VAR` (resolved from the environment at use time). Restarting the shell is required after changing the env var.
+- The `"models"` array is not needed for this extension (loaded chat/image models are discovered at runtime). Keep it anyway if you want pi's own chat features to use the same provider.
+
+### 2. Make that provider pi's default
+
+`~/.pi/agent/settings.json`:
+
+```json
+{
+  "defaultProvider": "unsloth-studio",
+  "defaultModel": "<a chat model, or any id in the provider>"
+}
+```
+
+`defaultProvider` must match the provider key in `models.json` exactly. `defaultModel` is used by pi's own chat — the extension is independent of it.
+
+### 3. Make the studio usable
+
+- **An image model must exist in the studio** — either one is already downloaded, or you load/download one. The extension discovers whatever matches at startup; no model ids are baked in. (If you never load one, `unsloth_image` will refuse and tell you what to do.)
+- **pi must restart or reload** after editing `settings.json` / `models.json` or adding a downloaded/loaded model — discovery happens at startup.
+
+### 4. Verify
+
+```
+pi --list-models                      # the provider appears with image support
+# then in a session, ask the agent to call unsloth_catalog or unsloth_image
+```
+
+### 5. Use a different host
+
+Change `defaultProvider` in `settings.json`, or pass `provider` to `unsloth_catalog` — the host is re-resolved per call.
+
+If any of this is missing, the extension registers nothing and reports the problem on session start and in every tool response — fail closed, never silent.
 
 ## Switching the loaded image model
 
