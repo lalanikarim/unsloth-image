@@ -6,7 +6,7 @@ Everything lives in this directory — no Python scripts, no separate skill, no 
 
 ## Features
 
-- **`unsloth-image` provider** — makes `codemode`'s `models.generateImages()` work against the local Unsloth Studio image model. The registered model is discovered at startup (loaded image model, or first disk-cached image repo with a downloaded variant) — never hardcoded.
+- **`unsloth-image-*` providers** — one pi provider per `models.json` entry, so `codemode`'s `models.generateImages()` can target any configured Studio instance. No host is probed at startup: providers are registered from a local discovery cache (`~/.pi/agent/unsloth-image/discovery.json`), and the probe runs only in `refreshModels`' network phase, persisting the result. The model id is never hardcoded.
 - **`unsloth_image` tool** — `prompt` (required) + `provider`, `model`, `aspect`/`width`/`height`, `steps`, `guidance`, `seed`, `saveTo`, `noSwitch`, `confirmSwitch`. Pass `provider` (a `models.json` key, e.g. `secondary-studio`) to generate against a non-default Studio instance — config and model discovery are re-resolved per call. Loads the requested model if none is loaded; switches only when explicitly confirmed. Returns the image inline plus details (`{ prompt, model, family, width, height, steps, guidance, seed, sizeSource, loadedUnchanged, provider, host }`).
 - **`unsloth_catalog` tool** — loaded chat/image/video, on-disk variant list with sizes, advertised models, supported image/video families. Markdown by default (`format: "json"` for machine-readable).
 - **Embedded skill** (`skill/SKILL.md`, via `resources_discover`) — how to use the two tools and when switching is safe.
@@ -61,7 +61,7 @@ pi --list-models                      # the provider appears with image support
 
 ### 5. Use a different host
 
-Change `defaultProvider` in `settings.json`, or pass `provider` to `unsloth_catalog` / `unsloth_image` — the host is re-resolved per call. The codemode `generateImages()` provider is bound to the startup default: it is registered once at startup from the default provider's discovered model, has no `provider` parameter, and cannot target a non-default Studio instance. Use `unsloth_image` with `provider` for non-default instances.
+Change `defaultProvider` in `settings.json`, or pass `provider` to `unsloth_catalog` / `unsloth_image` — the host is re-resolved per call. Codemode targets a host by provider id (`unsloth-image-<models.json key>`); run a model refresh first so `refreshModels` probes that host and caches the discovered model locally.
 
 If any of this is missing, the extension registers nothing and reports the problem on session start and in every tool response — fail closed, never silent.
 
@@ -99,7 +99,9 @@ Presets are read from `/api/inference/images/status` at request time, so they fo
 ### Codemode (provider)
 
 ```js
-const models = await models.getAvailableOfType("image");
+// Provider id is `unsloth-image-<models.json key>`; omit the second argument
+// to list image models across all configured Studio instances.
+const models = await models.getAvailableOfType("image", "unsloth-image-<models.json key>");
 const result = await models.generateImages(models[0], {
   input: [{ type: "text", text: "A red fox standing in the snow" }],
 });

@@ -12,7 +12,7 @@
  * This extension deliberately does NOT introduce env-var or hardcoded defaults.
  */
 
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -60,9 +60,59 @@ function resolveConfig(providerName?: string): ResolvedConfig | null {
     return { provider, baseUrl: normalizeBase(entry.baseUrl), apiKey };
 }
 
-// Resolved lazily because the factory probes the studio before registration
+function listProviderKeys(): string[] {
+    const models = readJson(`${CONFIG_DIR}/models.json`);
+    const providers = models?.providers;
+    if (!providers || typeof providers !== "object") return [];
+    return Object.keys(providers).filter((key) => typeof providers[key]?.baseUrl === "string" && providers[key].baseUrl);
+}
+
+// ---------------------------------------------------------------------------
+// Discovery cache: last known image model per provider, persisted locally so
+// codemode providers can be registered at startup without probing any host.
+// The probe itself happens only in refreshModels' network phase.
+// ---------------------------------------------------------------------------
+
+interface DiscoveryEntry {
+    modelId: string;
+    baseUrl: string;
+    discoveredAt: string;
+}
+
+const DISCOVERY_CACHE_PATH = join(CONFIG_DIR, "unsloth-image", "discovery.json");
+
+function readDiscoveryCache(): Record<string, DiscoveryEntry> {
+    const parsed = readJson(DISCOVERY_CACHE_PATH);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const cache: Record<string, DiscoveryEntry> = {};
+    for (const [key, entry] of Object.entries(parsed)) {
+        if (entry && typeof (entry as any).modelId === "string" && typeof (entry as any).baseUrl === "string") {
+            cache[key] = entry as DiscoveryEntry;
+        }
+    }
+    return cache;
+}
+
+function writeDiscoveryCache(cache: Record<string, DiscoveryEntry>): void {
+    try {
+        mkdirSync(dirname(DISCOVERY_CACHE_PATH), { recursive: true });
+        const tmp = `${DISCOVERY_CACHE_PATH}.tmp`;
+        writeFileSync(tmp, JSON.stringify(cache, null, 2) + "\n", "utf8");
+        renameSync(tmp, DISCOVERY_CACHE_PATH);
+    } catch {
+        // Cache is an optimisation only; a failed write must not fail generation.
+    }
+}
+
+// A cached entry is only valid for the baseUrl it was discovered against.
+function cachedModelFor(cache: Record<string, DiscoveryEntry>, config: ResolvedConfig): string | null {
+    const entry = cache[config.provider];
+    return entry && entry.baseUrl === config.baseUrl ? entry.modelId : null;
+}
+
+// Default-provider config for the unsloth_image tool fallback; resolved once
+// at startup with no network access. The tool re-resolves on every call.
 let currentConfig: ResolvedConfig | null = null;
-let discoveredImageModel: string | null = null;
 
 // ---------------------------------------------------------------------------
 // Family / preset logic (Unsloth Studio conventions — not host identity)
@@ -208,7 +258,7 @@ async function requestImage(
     const steps = params.steps ?? defaults.steps;
     const guidance = params.guidance ?? defaults.guidance;
     const body = {
-        model: params.model ?? discoveredImageModel ?? "",
+        model: params.model ?? "",
         prompt: params.prompt,
         size: `${params.width}x${params.height}`,
         response_format: "b64_json",
@@ -230,7 +280,12 @@ async function requestImage(
 // Image provider (codemode)
 // ---------------------------------------------------------------------------
 
-async function generateImage(
+// Bound per registered provider by closure over the models.json key, since
+// codemode identifies models only by { provider, id } (the pi provider id,
+// not the models.json key). Config is re-resolved per call, so a host that
+// was down at startup or whose apiKey env changed still works.
+async function generateImageFor(
+    providerKey: string,
     model: { id: string; provider: string; api: string; baseUrl?: string },
     context: { input: MessageBlock[] },
     options?: { aspectRatio?: string; size?: string; signal?: AbortSignal },
@@ -249,11 +304,12 @@ async function generateImage(
     });
 
     if (!text) return fail("No text input provided to the image model");
-    if (!currentConfig) return fail("Unsloth Studio is not configured (see settings.json defaultProvider and models.json)");
+    const config = resolveConfig(providerKey);
+    if (!config) return fail(`Provider '${providerKey}' is not configured (see models.json baseUrl + apiKey)`);
 
     const { width, height } = aspectDims(options?.aspectRatio, options?.size);
     try {
-        const { b64 } = await requestImage(currentConfig, { prompt: text, width, height, model: model.id });
+        const { b64 } = await requestImage(config, { prompt: text, width, height, model: model.id });
         return {
             api: model.api,
             provider: model.provider,
@@ -333,8 +389,8 @@ async function runImageTool(params: ImageParams): Promise<{ content: MessageBloc
         return { content: [{ type: "text", text: "error: prompt is required" }], details: { error: "prompt is required" } };
     }
     // Resolve per call so a non-default provider (e.g. "secondary-studio") can be
-    // targeted without changing pi's defaultProvider. The startup-cached
-    // currentConfig/discoveredImageModel only apply to the default provider.
+    // targeted without changing pi's defaultProvider. No startup probe: the
+    // studio is only contacted when the tool is actually invoked.
     const config = params.provider ? resolveConfig(params.provider) : currentConfig;
     if (!config) {
         return {
@@ -348,7 +404,7 @@ async function runImageTool(params: ImageParams): Promise<{ content: MessageBloc
         };
     }
 
-    const requestedModel = params.model ?? (params.provider ? await discoverImageModel(config) : discoveredImageModel);
+    const requestedModel = params.model ?? await discoverImageModel(config);
     if (!requestedModel) {
         return {
             content: [{
@@ -714,43 +770,56 @@ async function discoverImageModel(config: ResolvedConfig): Promise<string | null
 }
 
 export default async function (pi: ExtensionAPI) {
-    const config = resolveConfig();
-    currentConfig = config;
+    currentConfig = resolveConfig();
 
-    let discovered: string | null = null;
-    let discoveryFailed: "no_provider" | "no_model" | null = null;
-    if (!config) {
-        discoveryFailed = "no_provider";
-    } else {
-        try {
-            discovered = await discoverImageModel(config);
-        } catch {
-            discovered = null;
-        }
-        if (!discovered) discoveryFailed = "no_model";
-    }
-    discoveredImageModel = discovered;
-
-    if (config && discovered) {
-        const name = discovered.split("/").pop() || discovered;
-        pi.registerProvider("unsloth-image", {
+    // Register one pi provider per models.json entry, without probing any
+    // host: initial models come from the local discovery cache (possibly
+    // empty). refreshModels runs offline on registration (allowNetwork:
+    // false) and probes only on a network refresh, persisting the result
+    // back to the cache. So codemode sees a usable model as soon as the
+    // host has been probed once, with no startup cost when hosts are down.
+    for (const providerKey of listProviderKeys()) {
+        const config = resolveConfig(providerKey);
+        if (!config) continue;
+        const piProviderId = `unsloth-image-${providerKey.replace(/[^a-zA-Z0-9_-]+/gu, "-")}`;
+        const modelFor = (modelId: string) => ({
+            type: "image" as const,
+            id: modelId,
+            name: modelId.split("/").pop() || modelId,
+            api: "unsloth-image",
+            baseUrl: config.baseUrl,
+            input: ["text" as const],
+            output: ["image" as const],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        });
+        pi.registerProvider(piProviderId, {
             baseUrl: config.baseUrl,
             apiKey: config.apiKey,
-            models: [
-                {
-                    type: "image" as const,
-                    id: discovered,
-                    name,
-                    api: "unsloth-image",
-                    baseUrl: config.baseUrl,
-                    input: ["text" as const],
-                    output: ["image" as const],
-                    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-                },
-            ],
+            models: (() => {
+                const cached = cachedModelFor(readDiscoveryCache(), config);
+                return cached ? [modelFor(cached)] : [];
+            })(),
+            refreshModels: async (context: { allowNetwork: boolean; signal: AbortSignal }) => {
+                const cached = cachedModelFor(readDiscoveryCache(), config);
+                if (!context.allowNetwork || context.signal.aborted) {
+                    return cached ? [modelFor(cached)] : [];
+                }
+                const fresh = resolveConfig(providerKey) ?? config;
+                const discovered = await discoverImageModel(fresh);
+                if (discovered) {
+                    const cache = readDiscoveryCache();
+                    cache[providerKey] = { modelId: discovered, baseUrl: fresh.baseUrl, discoveredAt: new Date().toISOString() };
+                    writeDiscoveryCache(cache);
+                    return [modelFor(discovered)];
+                }
+                // Host unreachable or no image model: keep the last known
+                // model available rather than dropping it on a transient failure.
+                return cached ? [modelFor(cached)] : [];
+            },
             images: {
                 "unsloth-image": {
-                    generateImages: generateImage,
+                    generateImages: (model: { id: string; provider: string; api: string; baseUrl?: string }, context: { input: MessageBlock[] }, options?: { aspectRatio?: string; size?: string; signal?: AbortSignal }) =>
+                        generateImageFor(providerKey, model, context, options),
                 },
             },
         });
@@ -791,20 +860,16 @@ export default async function (pi: ExtensionAPI) {
         skillPaths: [join(baseDir, "skill")],
     }));
 
-    if (discoveryFailed) {
-        pi.on("session_start", async (event, ctx) => {
+    // Only the no-config case is knowable without probing a host, and probing
+    // at startup is deliberately avoided; model availability is discovered on
+    // demand via refreshModels / the unsloth_image tool.
+    if (!currentConfig) {
+        pi.on("session_start", async (_event, ctx) => {
             if (!ctx.hasUI) return;
-            if (discoveryFailed === "no_provider") {
-                ctx.ui.notify(
-                    "Unsloth Studio is not configured: set defaultProvider in ~/.pi/agent/settings.json and the provider entry (baseUrl + apiKey) in ~/.pi/agent/models.json.",
-                    "warning",
-                );
-            } else {
-                ctx.ui.notify(
-                    `No usable image model discovered on '${config?.provider ?? "<unknown>"}' (${config?.baseUrl ?? "<unknown>"}): download an image model in that instance, or load one, then re-run.`,
-                    "warning",
-                );
-            }
+            ctx.ui.notify(
+                "Unsloth Studio is not configured: set defaultProvider in ~/.pi/agent/settings.json and the provider entry (baseUrl + apiKey) in ~/.pi/agent/models.json.",
+                "warning",
+            );
         });
     }
 }

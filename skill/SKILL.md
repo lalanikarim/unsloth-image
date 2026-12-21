@@ -45,5 +45,5 @@ Generated images must always land on disk — inline image content alone has no 
 ## Rules
 
 - Image generation hits the local Unsloth Studio server; a model must be loaded there to generate. If the requested model is not loaded, the tool will unload (only with `confirmSwitch: true`) and load it.
-- Codemode's `models.generateImages()` is also available, but it is bound to pi's `defaultProvider` as resolved at startup — it has no `provider` parameter and cannot target a non-default Studio instance. Use `unsloth_image` with `provider` for any non-default instance. The two paths share request logic, not provider resolution.
+- Codemode's `models.generateImages()` is also available, one pi provider per `models.json` entry (`unsloth-image-<key>`). Hosts are not probed at startup; a model refresh probes on demand and the discovery is cached locally (`~/.pi/agent/unsloth-image/discovery.json`). Prefer `unsloth_image` when load/switch guards or `saveTo` matter; it discovers live on every call.
 - The studio ignores the `model` field in the request; the loaded image model always answers.
