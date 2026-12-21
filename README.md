@@ -7,7 +7,7 @@ Everything lives in this directory — no Python scripts, no separate skill, no 
 ## Features
 
 - **`unsloth-image` provider** — makes `codemode`'s `models.generateImages()` work against the local Unsloth Studio image model. The registered model is discovered at startup (loaded image model, or first disk-cached image repo with a downloaded variant) — never hardcoded.
-- **`unsloth_image` tool** — `prompt` (required) + `model`, `aspect`/`width`/`height`, `steps`, `guidance`, `seed`, `saveTo`, `noSwitch`, `confirmSwitch`. Loads the requested model if none is loaded; switches only when explicitly confirmed. Returns the image inline plus details (`{ prompt, model, family, width, height, steps, guidance, seed, sizeSource, loadedUnchanged, provider, host }`).
+- **`unsloth_image` tool** — `prompt` (required) + `provider`, `model`, `aspect`/`width`/`height`, `steps`, `guidance`, `seed`, `saveTo`, `noSwitch`, `confirmSwitch`. Pass `provider` (a `models.json` key, e.g. `aurora`) to generate against a non-default Studio instance — config and model discovery are re-resolved per call. Loads the requested model if none is loaded; switches only when explicitly confirmed. Returns the image inline plus details (`{ prompt, model, family, width, height, steps, guidance, seed, sizeSource, loadedUnchanged, provider, host }`).
 - **`unsloth_catalog` tool** — loaded chat/image/video, on-disk variant list with sizes, advertised models, supported image/video families. Markdown by default (`format: "json"` for machine-readable).
 - **Embedded skill** (`skill/SKILL.md`, via `resources_discover`) — how to use the two tools and when switching is safe.
 
@@ -61,7 +61,7 @@ pi --list-models                      # the provider appears with image support
 
 ### 5. Use a different host
 
-Change `defaultProvider` in `settings.json`, or pass `provider` to `unsloth_catalog` — the host is re-resolved per call.
+Change `defaultProvider` in `settings.json`, or pass `provider` to `unsloth_catalog` / `unsloth_image` — the host is re-resolved per call. (The codemode `generateImages()` provider is still bound to the startup default.)
 
 If any of this is missing, the extension registers nothing and reports the problem on session start and in every tool response — fail closed, never silent.
 

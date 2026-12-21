@@ -275,7 +275,8 @@ async function generateImage(
 
 const ImageParamsSchema = Type.Object({
     prompt: Type.String({ description: "Text prompt for the image (required)" }),
-    model: Type.Optional(Type.String({ description: "Image model repo id (default: discovered image model)" })),
+    provider: Type.Optional(Type.String({ description: "models.json provider name to generate against (default: pi's defaultProvider)" })),
+    model: Type.Optional(Type.String({ description: "Image model repo id (default: discovered image model on the selected provider)" })),
     aspect: Type.Optional(Type.String({ description: "Aspect ratio: 1:1, 16:9, 9:16, 4:3, 3:4, 3:2, 2:3 (default: 1:1)" })),
     width: Type.Optional(Type.Number({ description: "Explicit width in pixels (multiple of 16, 256..2048); overrides aspect" })),
     height: Type.Optional(Type.Number({ description: "Explicit height in pixels (multiple of 16, 256..2048); overrides aspect" })),
@@ -331,23 +332,28 @@ async function runImageTool(params: ImageParams): Promise<{ content: MessageBloc
     if (!prompt) {
         return { content: [{ type: "text", text: "error: prompt is required" }], details: { error: "prompt is required" } };
     }
-    if (!currentConfig) {
+    // Resolve per call so a non-default provider (e.g. "aurora") can be
+    // targeted without changing pi's defaultProvider. The startup-cached
+    // currentConfig/discoveredImageModel only apply to the default provider.
+    const config = params.provider ? resolveConfig(params.provider) : currentConfig;
+    if (!config) {
         return {
             content: [{
                 type: "text",
-                text: "No provider or image model discovered.\n1) Configure the default provider in ~/.pi/agent/settings.json and models.json (baseUrl + apiKey of a Unsloth Studio instance).\n2) Have a compatible image model downloaded in that instance.\nThen run the tool again.",
+                text: params.provider
+                    ? `Provider '${params.provider}' is not configured.\nAdd a '${params.provider}' entry (baseUrl + apiKey) to ~/.pi/agent/models.json, then run the tool again.`
+                    : "No provider or image model discovered.\n1) Configure the default provider in ~/.pi/agent/settings.json and models.json (baseUrl + apiKey of a Unsloth Studio instance).\n2) Have a compatible image model downloaded in that instance.\nThen run the tool again.",
             }],
-            details: { error: "no_provider" },
+            details: { error: "no_provider", ...(params.provider ? { provider: params.provider } : {}) },
         };
     }
-    const config = currentConfig;
 
-    const requestedModel = params.model || discoveredImageModel;
+    const requestedModel = params.model ?? (params.provider ? await discoverImageModel(config) : discoveredImageModel);
     if (!requestedModel) {
         return {
             content: [{
                 type: "text",
-                text: "No usable image model discovered on this instance.\nHave a compatible image model already downloaded (or load it in the instance) and pass model= explicitly.\nExample: unsloth_image(prompt=..., model='<repo id>').",
+                text: `No usable image model discovered on provider '${config.provider}'.\nHave a compatible image model already downloaded (or load it in the instance) and pass model= explicitly.\nExample: unsloth_image(prompt=..., provider='${config.provider}', model='<repo id>').`,
             }],
             details: { error: "no_model", provider: config.provider },
         };
@@ -759,6 +765,7 @@ export default async function (pi: ExtensionAPI) {
         promptSnippet: "Generate an image with the local Unsloth image model",
         promptGuidelines: [
             "Use unsloth_image when the user asks to generate an image.",
+            "Pass provider to target a non-default Unsloth Studio instance (e.g. provider='aurora'); omit it for pi's defaultProvider.",
             "Pass confirmSwitch: true only when the user explicitly asks to switch the image model.",
             "Images are generated with the loaded studio model, not the registered model id.",
         ],

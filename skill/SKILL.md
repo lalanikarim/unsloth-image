@@ -13,7 +13,8 @@ Generate images by calling `unsloth_image`, which drives the local Unsloth Studi
 
 Parameters:
 - **prompt** (required) — text prompt
-- **model** (optional) — image model repo id (default: the discovered image model — the loaded one, or the first downloaded repo)
+- **provider** (optional) — `models.json` provider name to generate against (e.g. `aurora`). Omit for pi's `defaultProvider`. Config and image-model discovery are re-resolved per call, so a non-default Studio instance can be targeted without changing `defaultProvider`.
+- **model** (optional) — image model repo id (default: the discovered image model on the selected provider — the loaded one, or the first downloaded repo)
 - **aspect** (optional) — 1:1, 16:9, 9:16, 4:3, 3:4, 3:2, 2:3
 - **width**/**height** (optional) — explicit pixel size (multiple of 16, 256..2048), overrides aspect
 - **steps**/**guidance**/**seed** (optional) — sampling settings; defaults come from the loaded model's family
@@ -22,6 +23,8 @@ Parameters:
 - **confirmSwitch** (optional) — REQUIRED to switch the loaded image model
 
 The tool verifies what is currently loaded (`/api/inference/images/status`) and refuses to switch unless `confirmSwitch: true` is passed. Pass `noSwitch: true` only when the user wants the generation to use whatever is loaded.
+
+When `provider` is given and differs from the default, the load/switch guards apply to *that* instance's loaded model, not the default provider's.
 
 Do not pick steps/guidance manually unless the user asks: the family preset is right (minimax: 6 steps; qwen-image: 25; turbo variants: 8; z-image: 16; flux.3-klein: 16; moss-image: 25).
 
