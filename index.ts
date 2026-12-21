@@ -332,7 +332,7 @@ async function runImageTool(params: ImageParams): Promise<{ content: MessageBloc
     if (!prompt) {
         return { content: [{ type: "text", text: "error: prompt is required" }], details: { error: "prompt is required" } };
     }
-    // Resolve per call so a non-default provider (e.g. "aurora") can be
+    // Resolve per call so a non-default provider (e.g. "secondary-studio") can be
     // targeted without changing pi's defaultProvider. The startup-cached
     // currentConfig/discoveredImageModel only apply to the default provider.
     const config = params.provider ? resolveConfig(params.provider) : currentConfig;
@@ -765,7 +765,7 @@ export default async function (pi: ExtensionAPI) {
         promptSnippet: "Generate an image with the local Unsloth image model",
         promptGuidelines: [
             "Use unsloth_image when the user asks to generate an image.",
-            "Pass provider to target a non-default Unsloth Studio instance (e.g. provider='aurora'); omit it for pi's defaultProvider.",
+            "Pass provider to target a non-default Unsloth Studio instance (e.g. provider='secondary-studio'); omit it for pi's defaultProvider.",
             "Pass confirmSwitch: true only when the user explicitly asks to switch the image model.",
             "Images are generated with the loaded studio model, not the registered model id.",
         ],
